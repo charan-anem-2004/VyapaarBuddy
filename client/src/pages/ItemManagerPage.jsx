@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-import { toast, ToastContainer } from "react-toastify";
+import { toast } from "react-toastify";
 import * as XLSX from "xlsx";
-import "react-toastify/dist/ReactToastify.css";
 import { Pie } from "react-chartjs-2";
 import API from "./Api";
 
@@ -42,17 +41,13 @@ export default function ItemManagerPage() {
   const [deleteId, setDeleteId] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(true);
-  const [loadTimeoutReached, setLoadTimeoutReached] = useState(false);
 
   useEffect(() => {
     fetchItems();
-    const timer = setTimeout(() => setLoadTimeoutReached(true), 3000);
-    return () => clearTimeout(timer);
   }, []);
 
   const fetchItems = async () => {
     setLoading(true);
-    setLoadTimeoutReached(false);
     try {
       const res = await API.get(`/items`);
       setItems(res.data);
@@ -74,7 +69,7 @@ export default function ItemManagerPage() {
       toast.success(res.data.message || "Rate updated successfully");
       fetchItems(); // Refresh list
       setNewRate("");
-    } catch (err) {
+    } catch {
       toast.error("Error updating rates");
     }
   };
@@ -90,7 +85,7 @@ export default function ItemManagerPage() {
       fetchItems();
     } catch (err) {
       toast.error(
-        "Error adding item: " + (err.response?.data?.error || err.message)
+        "Error adding item: " + (err.response?.data?.error || err.message),
       );
     }
   };
@@ -113,8 +108,8 @@ export default function ItemManagerPage() {
   const filtered = items.filter(
     (i) =>
       [i.PROFILE, i.CODE, i.DESCRIPTION].some((text) =>
-        text?.toLowerCase().includes(searchTerm.toLowerCase())
-      ) && i.PROFILE?.toLowerCase() !== "total"
+        text?.toLowerCase().includes(searchTerm.toLowerCase()),
+      ) && i.PROFILE?.toLowerCase() !== "total",
   );
 
   const visible = items.filter((i) => i.PROFILE?.toLowerCase() !== "total");
@@ -131,18 +126,25 @@ export default function ItemManagerPage() {
   const inStock = total - outOfStock;
 
   const chartData = {
-    labels: ["Total", "In Stock", "Out of Stock"],
+    labels: ["In Stock", "Out of Stock"],
     datasets: [
       {
-        data: [total, inStock, outOfStock],
-        backgroundColor: ["#1E1E2D", "#10B981", "#EF4444"],
+        data: [inStock, outOfStock],
+        backgroundColor: ["#10B981", "#EF4444"],
         borderRadius: 4,
       },
     ],
   };
 
   const exportToExcel = () => {
-    const ws = XLSX.utils.json_to_sheet(filtered);
+    // Export only business columns (no internal DB fields)
+    const HIDDEN = ["_id", "userId", "__v", "createdAt", "updatedAt"];
+    const rows = filtered.map((row) =>
+      Object.fromEntries(
+        Object.entries(row).filter(([k]) => !HIDDEN.includes(k)),
+      ),
+    );
+    const ws = XLSX.utils.json_to_sheet(rows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Inventory");
     XLSX.writeFile(wb, "Inventory_List.xlsx");
@@ -151,7 +153,6 @@ export default function ItemManagerPage() {
 
   return (
     <div className="max-w-7xl mx-auto p-4 text-[#1E1E2D]">
-      <ToastContainer />
       <h2 className="text-2xl font-bold mb-4 flex items-center gap-2">
         <Database className="text-[#fabd05]" /> Item Manager
       </h2>
@@ -258,7 +259,7 @@ export default function ItemManagerPage() {
           <PieChart className="text-[#fabd05]" /> Inventory List
         </h3>
 
-        {loading && !loadTimeoutReached ? (
+        {loading ? (
           <div className="text-center py-10">
             <div className="animate-spin rounded-full h-10 w-10 border-b-4 border-[#fabd05] mx-auto" />
             <p className="mt-2 text-gray-600">Loading items...</p>
@@ -272,7 +273,7 @@ export default function ItemManagerPage() {
                     <th key={header} className="p-2 border text-left">
                       {header}
                     </th>
-                  )
+                  ),
                 )}
               </tr>
             </thead>

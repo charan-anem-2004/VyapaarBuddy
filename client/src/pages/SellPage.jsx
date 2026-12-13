@@ -1,8 +1,7 @@
 import { useState, useEffect } from "react";
 import Autosuggest from "react-autosuggest";
 import { MinusCircle, UserRoundCheck } from "lucide-react";
-import { toast, ToastContainer } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
+import { toast } from "react-toastify";
 import API from "./Api";
 
 const SellPage = () => {
@@ -18,7 +17,6 @@ const SellPage = () => {
     vehicleNumber: "",
   });
   const [totalAmount, setTotalAmount] = useState(0);
-  const [soldItems, setSoldItems] = useState([]);
   const [showConfirm, setShowConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -29,7 +27,7 @@ const SellPage = () => {
         const res = await API.get("/inventory"); // adjust endpoint as needed
         const uniqueProfiles = [
           ...new Set(res.data.map((item) => item.PROFILE)),
-        ];
+        ].filter((p) => p && p.toLowerCase() !== "total");
         setProfiles(uniqueProfiles);
       } catch (err) {
         console.error("Error fetching profiles:", err);
@@ -66,7 +64,7 @@ const SellPage = () => {
 
   const isFieldDisabled = (item, currentField) => {
     const filled = ["PACKS", "LENGTHS", "QTY"].find(
-      (field) => item[field] !== "" && field !== currentField
+      (field) => item[field] !== "" && field !== currentField,
     );
     return filled !== undefined;
   };
@@ -107,10 +105,17 @@ const SellPage = () => {
         break;
       }
 
+      if (!profiles.includes(item.PROFILE)) {
+        errors.PROFILE = true;
+        toast.error(`PROFILE "${item.PROFILE}" not found in inventory`);
+        isValid = false;
+      }
+
       ["PACKS", "LENGTHS", "QTY"].forEach((field) => {
-        if (item[field].trim() !== "" && isNaN(Number(item[field]))) {
+        const raw = item[field].trim();
+        if (raw !== "" && (!Number.isFinite(Number(raw)) || Number(raw) <= 0)) {
           errors[field] = true;
-          toast.error(`${field} must be a number`);
+          toast.error(`${field} must be a number greater than 0`);
           isValid = false;
         }
       });
@@ -134,14 +139,20 @@ const SellPage = () => {
   const handleSubmit = async () => {
     setLoading(true);
     try {
-      const payload = items.map(({ errors, ...rest }) => rest);
+      const payload = items.map(({ PROFILE, PACKS, LENGTHS, QTY }) => ({
+        PROFILE,
+        PACKS,
+        LENGTHS,
+        QTY,
+      }));
       const res = await API.post(`/sell`, {
         items: payload,
         buyerInfo,
       });
       toast.success("Sell successful");
       setTotalAmount(res.data.totalAmount || 0);
-      setSoldItems(res.data.soldItems || []);
+      // Reset the form so the same sale can't be submitted twice by accident
+      setItems([{ PROFILE: "", PACKS: "", LENGTHS: "", QTY: "", errors: {} }]);
       setShowConfirm(false);
     } catch (err) {
       console.error(err);
@@ -158,7 +169,7 @@ const SellPage = () => {
     return inputLength === 0
       ? []
       : profiles.filter((profile) =>
-          profile.toLowerCase().includes(inputValue)
+          profile.toLowerCase().includes(inputValue),
         );
   };
 
@@ -170,11 +181,10 @@ const SellPage = () => {
 
   return (
     <div className="p-6 text-[#1E1E2D]">
-      <ToastContainer position="top-right" autoClose={3000} />
+      {" "}
       <h2 className="text-2xl font-bold mb-4 flex items-center gap-2">
         <MinusCircle className="text-[#fabd05]" /> Sell Materials (Multiple)
       </h2>
-
       <div className="bg-yellow-100 text-[#1E1E2D] border-l-4 border-[#fabd05] p-4 rounded mb-6 text-sm">
         <p>📌 Please ensure:</p>
         <ul className="list-disc pl-6">
@@ -187,7 +197,6 @@ const SellPage = () => {
           <li>Entered value must be numeric.</li>
         </ul>
       </div>
-
       {/* Buyer Info */}
       <div className="mb-6 bg-white border-l-4 border-[#fabd05] rounded-lg p-4 shadow-sm">
         <h3 className="text-md font-semibold mb-4 flex items-center gap-2">
@@ -216,7 +225,6 @@ const SellPage = () => {
           ))}
         </div>
       </div>
-
       {/* Items Section */}
       <div className="space-y-4">
         {items.map((item, index) => (
@@ -291,7 +299,6 @@ const SellPage = () => {
           </div>
         ))}
       </div>
-
       {/* Buttons */}
       <div className="mt-6 flex gap-4">
         <button
@@ -308,13 +315,11 @@ const SellPage = () => {
           {loading ? "Processing..." : "Sell All"}
         </button>
       </div>
-
       {totalAmount > 0 && (
         <p className="font-semibold text-green-700 mt-4">
           Total Amount: ₹{totalAmount.toFixed(2)}
         </p>
       )}
-
       {/* Confirmation Modal */}
       {showConfirm && !loading && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
@@ -342,7 +347,6 @@ const SellPage = () => {
           </div>
         </div>
       )}
-
       {/* Loader Spinner */}
       {loading && (
         <div className="fixed inset-0 flex items-center justify-center bg-black/40 z-50">

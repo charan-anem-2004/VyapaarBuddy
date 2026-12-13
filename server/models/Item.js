@@ -11,14 +11,14 @@ const itemSchema = new mongoose.Schema({
   HSN_CODE: { type: String },
   CODE: { type: String },
   DESCRIPTION: { type: String },
-  WEIGHT_KG_M: { type: Number },
-  PROFILE_LEGT: { type: Number },
-  LENGT_PACKT: { type: Number },
-  PACKS: { type: Number },
-  LENGTHS: { type: Number },
-  QTY: { type: Number },
-  RATE: { type: Number },
-  AMOUNT: { type: Number },
+  WEIGHT_KG_M: { type: Number, default: 0 },
+  PROFILE_LEGT: { type: Number, default: 0 },
+  LENGT_PACKT: { type: Number, default: 0 },
+  PACKS: { type: Number, default: 0 },
+  LENGTHS: { type: Number, default: 0 },
+  QTY: { type: Number, default: 0 },
+  RATE: { type: Number, default: 0 },
+  AMOUNT: { type: Number, default: 0 },
 }, { timestamps: true });
 
 module.exports = mongoose.model('Item', itemSchema);

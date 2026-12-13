@@ -1,8 +1,7 @@
 import { useState, useEffect } from "react";
 import Autosuggest from "react-autosuggest";
 import { PlusCircle, UserRoundCheck } from "lucide-react";
-import { ToastContainer, toast } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
+import { toast } from "react-toastify";
 import API from "./Api";
 
 const BuyPage = () => {
@@ -16,7 +15,6 @@ const BuyPage = () => {
     phone: "",
   });
   const [profiles, setProfiles] = useState([]);
-  const [suggestions, setSuggestions] = useState([]);
   const [totalAmount, setTotalAmount] = useState(0);
   const [showConfirm, setShowConfirm] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -90,6 +88,10 @@ const BuyPage = () => {
         toast.error(`Only numbers allowed in PACKS/LENGTHS/QTY`);
         return;
       }
+      if (parseFloat(value) <= 0) {
+        toast.error(`PACKS/LENGTHS/QTY must be greater than 0`);
+        return;
+      }
     }
 
     if (!validateBuyerInfo()) return;
@@ -97,6 +99,7 @@ const BuyPage = () => {
   };
 
   const handleSubmit = async () => {
+    if (isLoading) return;
     setIsLoading(true);
     try {
       const res = await API.post("/buy", { items, buyerInfo });
@@ -105,7 +108,7 @@ const BuyPage = () => {
       setItems([{ PROFILE: "", PACKS: "", LENGTHS: "", QTY: "" }]);
     } catch (err) {
       console.error(err);
-      toast.error("Error during buy operation");
+      toast.error(err.response?.data?.error || "Error during buy operation");
     } finally {
       setIsLoading(false);
       setShowConfirm(false);
@@ -120,9 +123,9 @@ const BuyPage = () => {
       : profiles.filter((p) => p.toLowerCase().includes(inputValue));
   };
 
-  const onSuggestionsFetchRequested = ({ value }) =>
-    setSuggestions(getSuggestions(value));
-  const onSuggestionsClearRequested = () => setSuggestions([]);
+  // Suggestions are computed per row from that row's own value, so only the
+  // row being typed in shows a dropdown. These callbacks are required by Autosuggest.
+  const noop = () => {};
   const renderSuggestion = (suggestion) => (
     <div className="px-3 py-2 hover:bg-yellow-100 cursor-pointer">
       {suggestion}
@@ -168,7 +171,11 @@ const BuyPage = () => {
             <input
               key={field}
               type="text"
-              placeholder={field.replace(/([A-Z])/g, " $1")}
+              placeholder={
+                field === "companyName"
+                  ? "Company Name"
+                  : field.charAt(0).toUpperCase() + field.slice(1)
+              }
               value={buyerInfo[field]}
               onChange={(e) =>
                 setBuyerInfo({ ...buyerInfo, [field]: e.target.value })
@@ -183,7 +190,7 @@ const BuyPage = () => {
       <div className="space-y-4">
         {items.map((item, index) => {
           const filledField = ["PACKS", "LENGTHS", "QTY"].find(
-            (key) => item[key] !== ""
+            (key) => item[key] !== "",
           );
 
           const inputProps = {
@@ -205,9 +212,9 @@ const BuyPage = () => {
               <div className="flex flex-wrap gap-2 items-start">
                 <div className="relative w-40">
                   <Autosuggest
-                    suggestions={suggestions}
-                    onSuggestionsFetchRequested={onSuggestionsFetchRequested}
-                    onSuggestionsClearRequested={onSuggestionsClearRequested}
+                    suggestions={getSuggestions(item.PROFILE)}
+                    onSuggestionsFetchRequested={noop}
+                    onSuggestionsClearRequested={noop}
                     getSuggestionValue={(s) => s}
                     renderSuggestion={renderSuggestion}
                     onSuggestionSelected={(e, data) =>
@@ -277,7 +284,8 @@ const BuyPage = () => {
             <div className="flex justify-center gap-4">
               <button
                 onClick={handleSubmit}
-                className="px-4 py-2 bg-[#1E1E2D] text-white rounded"
+                disabled={isLoading}
+                className="px-4 py-2 bg-[#1E1E2D] text-white rounded disabled:opacity-60"
               >
                 {isLoading ? (
                   <div className="loader border-4 border-gray-300 border-t-[#fabd05] rounded-full w-6 h-6 animate-spin"></div>
@@ -295,8 +303,6 @@ const BuyPage = () => {
           </div>
         </div>
       )}
-
-      <ToastContainer position="top-right" autoClose={3000} />
     </div>
   );
 };

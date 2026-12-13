@@ -11,8 +11,8 @@ const authMiddleware = async (req, res, next) => {
     token = authHeader.split(" ")[1];
   }
 
-  // 2. Fallback to query token (for preview links)
-  if (!token && req.query.token) {
+  // 2. Fallback to query token - ONLY for invoice preview links (opened in a new tab)
+  if (!token && req.query.token && req.path.endsWith('/preview')) {
     token = req.query.token;
   }
 
@@ -21,7 +21,7 @@ const authMiddleware = async (req, res, next) => {
   }
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
     
  
     const user = await User.findById(decoded.userId);

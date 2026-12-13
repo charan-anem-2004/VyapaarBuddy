@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const mongoose = require('mongoose');
 const Item = require('../models/Item');
 const authMiddleware = require('../middleware/authMiddleware');
 const { updateRates } = require("../controllers/inventoryController");
@@ -52,6 +53,10 @@ router.post('/', async (req, res) => {
     const packs = toNum(req.body.PACKS);
     const lengths = toNum(req.body.LENGTHS);
     const amount = toNum(req.body.AMOUNT);
+
+    if (qty < 0 || packs < 0 || lengths < 0 || amount < 0) {
+      return res.status(400).json({ error: "QTY, PACKS, LENGTHS and AMOUNT cannot be negative" });
+    }
 
 
     const result = await Item.updateOne(
@@ -123,9 +128,16 @@ router.delete('/:id', async (req, res) => {
   try {
     const userId = req.user.id;
 
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid item id' });
+    }
+
     const item = await Item.findOne({ _id: req.params.id, userId });
     if (!item) {
       return res.status(404).json({ error: 'Item not found' });
+    }
+    if (item.PROFILE === 'TOTAL') {
+      return res.status(400).json({ error: 'The TOTAL row cannot be deleted' });
     }
 
    

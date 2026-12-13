@@ -43,8 +43,17 @@ const generateInvoice = async (req, res) => {
 
     y += 45;
 
-    if (settings.logoUrl && fs.existsSync(path.join(__dirname, '..', settings.logoUrl))) {
-      doc.image(path.join(__dirname, '..', settings.logoUrl), startX, y, { width: 60 });
+    if (settings.logoUrl) {
+      // Only read logos from the uploads folder; skip silently if missing/unsupported
+      const logoPath = path.resolve(__dirname, '..', '.' + settings.logoUrl);
+      const uploadsRoot = path.resolve(__dirname, '..', 'uploads') + path.sep;
+      try {
+        if (logoPath.startsWith(uploadsRoot) && fs.existsSync(logoPath)) {
+          doc.image(logoPath, startX, y, { width: 60 });
+        }
+      } catch (imgErr) {
+        console.warn('Invoice logo skipped:', imgErr.message);
+      }
     }
 
     doc.fontSize(12).font('Helvetica-Bold').text(settings.companyName || '', startX + 70, y);
@@ -58,7 +67,7 @@ const generateInvoice = async (req, res) => {
     doc.fillColor('#000000').font('Helvetica-Bold').fontSize(11)
       .text(`Invoice No: ${invoiceNo}`, startX + 10, y + 10);
     doc.font('Helvetica').fontSize(9)
-      .text(`Date: ${new Date().toLocaleDateString()}`, endX - 120, y + 10)
+      .text(`Date: ${new Date(transaction.createdAt || Date.now()).toLocaleDateString('en-IN')}`, endX - 120, y + 10)
       .text(`Buyer name: ${buyerInfo.companyName || '-'}`, startX + 10, y + 25)
       .text(`Address: ${buyerInfo.address || '-'}`, startX + 10, y + 35)
       .text(`GSTIN: ${buyerInfo.gstin || '-'}`, startX + 10, y + 45)
@@ -113,7 +122,16 @@ const generateInvoice = async (req, res) => {
 
     let totalQty = 0, totalPacks = 0, totalLengths = 0, subtotal = 0, cgstTotal = 0, sgstTotal = 0, grandTotal = 0;
 
+    const PAGE_BOTTOM = doc.page.height - 80;
+    const newPageWithHeader = () => {
+      doc.addPage();
+      yPos = 50;
+      drawRow(visibleCols.map(c => c.header), yPos, true);
+      yPos += 20;
+    };
+
     items.forEach((item, idx) => {
+      if (yPos + 20 > PAGE_BOTTOM) newPageWithHeader();
       const qty = +parseFloat(item.soldQty || 0);
       const packets = +parseFloat(item.soldPacks || 0);
       const lengths = +parseFloat(item.soldLengths || 0);
@@ -169,6 +187,12 @@ const totalRow = visibleCols.map(c => {
   }
 });
 
+// Make sure the total row and footer fit on the current page
+if (yPos + 200 > doc.page.height - 50) {
+  doc.addPage();
+  yPos = 50;
+}
+
 // Light gray background for emphasis
 doc.fillColor('#F2F2F2')
   .rect(tableLeft, yPos, visibleCols.reduce((a, b) => a + b.width, 0), 28)
@@ -215,17 +239,20 @@ doc.text('Authorized Signatory', 400, yPos + 30);
 
     doc.end();
 
+    const cleanup = () => fs.unlink(filePath, () => {}); // ignore if already removed
+
     stream.on('finish', () => {
       if (preview) {
-        res.sendFile(filePath, () => fs.unlinkSync(filePath));
+        res.sendFile(filePath, () => cleanup());
       } else {
-        res.download(filePath, filename, () => fs.unlinkSync(filePath));
+        res.download(filePath, filename, () => cleanup());
       }
     });
 
     stream.on('error', err => {
       console.error('PDF generation failed:', err);
-      res.status(500).send('Failed to generate invoice');
+      cleanup();
+      if (!res.headersSent) res.status(500).send('Failed to generate invoice');
     });
 
   } catch (err) {

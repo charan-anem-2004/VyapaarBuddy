@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { toast, ToastContainer } from "react-toastify";
+import { toast } from "react-toastify";
 import {
   Building2,
   ImageIcon,
@@ -8,7 +8,6 @@ import {
   Save,
   Settings,
 } from "lucide-react";
-import "react-toastify/dist/ReactToastify.css";
 import API from "./Api";
 
 export default function InvoiceSettings() {
@@ -16,10 +15,12 @@ export default function InvoiceSettings() {
     colorPrimary: "#1E1E2D",
     colorSecondary: "#fabd05",
     visibleFields: [
+      "HSN",
       "qty",
       "packets",
       "lengths",
       "rate",
+      "amount",
       "CGST",
       "SGST",
       "total",
@@ -34,6 +35,7 @@ export default function InvoiceSettings() {
   });
 
   const [logoFile, setLogoFile] = useState(null);
+  const [logoVersion, setLogoVersion] = useState(() => Date.now());
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -75,6 +77,7 @@ export default function InvoiceSettings() {
         data.append("logo", logoFile);
         const res = await API.post("/logo/upload", data);
         logoUrl = res.data.url;
+        setLogoVersion(Date.now()); // refresh the preview only after a new upload
 
         setForm((prev) => ({
           ...prev,
@@ -95,8 +98,6 @@ export default function InvoiceSettings() {
 
   return (
     <div className="relative p-8 max-w-5xl mx-auto text-[#1E1E2D]">
-      <ToastContainer position="top-right" autoClose={3000} />
-
       {/* Loader Overlay */}
       {loading && (
         <div className="fixed inset-0 flex items-center justify-center bg-black/40 z-50">
@@ -160,6 +161,7 @@ export default function InvoiceSettings() {
         <div className="flex items-center gap-4">
           <input
             type="file"
+            accept="image/png,image/jpeg"
             onChange={(e) => setLogoFile(e.target.files[0])}
             className="block"
           />
@@ -170,7 +172,7 @@ export default function InvoiceSettings() {
                   ? form.logoUrl
                   : `${import.meta.env.VITE_BASE_URL}${
                       form.logoUrl
-                    }?t=${Date.now()}`
+                    }?t=${logoVersion}`
               }
               alt="Logo"
               className="h-16 w-auto border rounded"
@@ -222,19 +224,29 @@ export default function InvoiceSettings() {
           Invoice Columns
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          {["qty", "packets", "lengths", "rate", "CGST", "SGST", "total"].map(
-            (key) => (
-              <label key={key} className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={form.visibleFields.includes(key)}
-                  onChange={() => toggleField(key)}
-                  className="accent-[#fabd05] scale-150 cursor-pointer"
-                />
-                <span className="capitalize">{key}</span>
-              </label>
-            )
-          )}
+          {[
+            "HSN",
+            "qty",
+            "packets",
+            "lengths",
+            "rate",
+            "amount",
+            "CGST",
+            "SGST",
+            "total",
+          ].map((key) => (
+            <label key={key} className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={form.visibleFields.includes(key)}
+                onChange={() => toggleField(key)}
+                className="accent-[#fabd05] scale-150 cursor-pointer"
+              />
+              <span className={key === "HSN" ? "" : "capitalize"}>
+                {key === "HSN" ? "HSN Code" : key}
+              </span>
+            </label>
+          ))}
         </div>
         <div className="mt-4">
           <label className="flex items-center gap-2">

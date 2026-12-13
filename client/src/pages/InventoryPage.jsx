@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import * as XLSX from "xlsx";
 import TableView from "../components/TableView";
+import ImportPreviewModal from "../components/ImportPreviewModal";
+import { parseWorkbook } from "../utils/inventoryImport";
 import { FileUp, Trash2, Box, Download } from "lucide-react";
-import { ToastContainer, toast } from "react-toastify";
-import "react-toastify/dist/ReactToastify.css";
+import { toast } from "react-toastify";
 import API from "./Api";
 
 const InventoryPage = () => {
@@ -11,6 +11,8 @@ const InventoryPage = () => {
   const [loading, setLoading] = useState(true);
   const [imported, setImported] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [pendingImport, setPendingImport] = useState(null); // { fileName, parsed }
+  const [importing, setImporting] = useState(false);
   const fileInputRef = useRef(null);
 
   useEffect(() => {
@@ -34,26 +36,60 @@ const InventoryPage = () => {
 
   const handleFileChange = async (e) => {
     const file = e.target.files[0];
+    if (!file) return; // dialog cancelled
+    const input = e.target;
+
+    if (!/\.(xlsx|xls)$/i.test(file.name)) {
+      toast.error("Please select an Excel file (.xlsx or .xls)");
+      input.value = "";
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("File is too large (max 5 MB)");
+      input.value = "";
+      return;
+    }
+
     const reader = new FileReader();
-
-    reader.onload = async (event) => {
-      const binaryStr = event.target.result;
-      const workbook = XLSX.read(binaryStr, { type: "binary" });
-      const sheet = workbook.Sheets[workbook.SheetNames[0]];
-      const parsedData = XLSX.utils.sheet_to_json(sheet);
-
+    reader.onload = (event) => {
       try {
-        await API.post(`/inventory/upload`, parsedData);
-        setInventory(parsedData);
-        setImported(true);
-        toast.success("Inventory imported successfully");
+        // Detect sheet, header row and column names; user confirms in the preview
+        const parsed = parseWorkbook(event.target.result);
+        setPendingImport({ fileName: file.name, parsed });
       } catch (err) {
-        console.error("Upload failed:", err);
-        toast.error("Failed to upload inventory");
+        toast.error(err.message || "Could not read this file");
+      } finally {
+        input.value = ""; // allow re-selecting the same file
       }
     };
-
+    reader.onerror = () => {
+      toast.error("Could not read this file");
+      input.value = "";
+    };
     reader.readAsArrayBuffer(file);
+  };
+
+  const handleImportConfirmed = async (records) => {
+    setImporting(true);
+    try {
+      await API.post(`/inventory/upload`, records);
+      // Reload from the server so the table shows the saved records
+      const res = await API.get(`/inventory`);
+      setInventory(res.data);
+      setImported(res.data.length > 0);
+      setPendingImport(null);
+      toast.success(`Imported ${records.length} items successfully`);
+    } catch (err) {
+      console.error("Upload failed:", err);
+      const data = err.response?.data;
+      toast.error(
+        data?.details?.[0]
+          ? `${data.error}: ${data.details[0]}`
+          : data?.error || "Failed to upload inventory",
+      );
+    } finally {
+      setImporting(false);
+    }
   };
 
   const handleDelete = () => setShowConfirm(true);
@@ -73,19 +109,19 @@ const InventoryPage = () => {
 
   return (
     <div className="p-6 text-[#1E1E2D]">
-      <ToastContainer position="top-right" autoClose={3000} />
-
       {/* Notice Bar */}
       <div className="mb-4 p-3 bg-yellow-100 border-l-4 border-yellow-500 text-yellow-800 rounded">
-        📢 Please make sure your Excel matches the{" "}
+        📢 Columns can be in any order and named similarly to the{" "}
         <a
           href="/sample_inventory.xlsx"
           download
           className="font-semibold underline hover:text-yellow-900"
         >
           sample Excel format
-        </a>{" "}
-        before importing.
+        </a>
+        . We will match them and let you review before importing. Required
+        columns: Profile, Code, Weight (kg/m), Profile length, Lengths per
+        packet and Rate.
       </div>
 
       <div className="flex justify-between items-center mb-6">
@@ -171,6 +207,16 @@ const InventoryPage = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {pendingImport && (
+        <ImportPreviewModal
+          fileName={pendingImport.fileName}
+          parsed={pendingImport.parsed}
+          importing={importing}
+          onCancel={() => setPendingImport(null)}
+          onConfirm={handleImportConfirmed}
+        />
       )}
     </div>
   );

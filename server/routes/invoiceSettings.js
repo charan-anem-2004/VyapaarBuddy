@@ -31,6 +31,11 @@ router.post('/', authMiddleware, async (req, res) => {
       email,
     } = req.body;
 
+    // logoUrl must point to an uploaded logo (blocks arbitrary file paths)
+    if (logoUrl && !/^\/uploads\/logos\/[A-Za-z0-9]+\.[A-Za-z0-9]+$/.test(logoUrl)) {
+      return res.status(400).json({ error: 'Invalid logo URL' });
+    }
+
     const updated = await InvoiceSetting.findOneAndUpdate(
       { userId: req.user.id },
       {

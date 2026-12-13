@@ -10,6 +10,7 @@ import {
   Download,
   Eye,
 } from "lucide-react";
+import { toast } from "react-toastify";
 import API from "./Api";
 
 const TransactionsPage = () => {
@@ -44,6 +45,11 @@ const TransactionsPage = () => {
       link.remove();
     } catch (err) {
       console.error("Failed to download invoice:", err);
+      toast.error(
+        err.response?.status === 400
+          ? "Please configure Invoice Settings first"
+          : "Failed to download invoice",
+      );
     }
   };
 
@@ -82,9 +88,9 @@ const TransactionsPage = () => {
       ) : transactions.length === 0 ? (
         <p className="text-gray-500">No transactions available.</p>
       ) : (
-        transactions.map((tx, i) => (
+        transactions.map((tx) => (
           <div
-            key={i}
+            key={tx._id}
             className="bg-white shadow-md rounded-lg mb-6 p-4 border-l-4 border-[#fabd05]"
           >
             <div className="flex justify-between items-center mb-4">
@@ -138,8 +144,9 @@ const TransactionsPage = () => {
             <table className="w-full text-sm border-t border-gray-300">
               <thead className="bg-gray-100 text-[#1E1E2D]">
                 <tr>
-                  <th className="p-2 text-left flex items-center gap-1">
-                    <Package className="w-4 h-4 text-[#fabd05]" /> Profile
+                  <th className="p-2 text-left">
+                    <Package className="w-4 h-4 inline text-[#fabd05]" />{" "}
+                    Profile
                   </th>
                   <th className="p-2 text-right">
                     <Package className="w-4 h-4 inline text-[#fabd05]" /> Packs

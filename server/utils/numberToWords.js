@@ -20,9 +20,18 @@ function numberToWords(num) {
   };
 
   if (typeof num !== 'number' || isNaN(num)) return 'Invalid input';
-  if (num === 0) return 'Zero';
+  if (num < 0) return 'Invalid input';
 
-  return `Rupees ${numToWords(Math.floor(num))} Only`;
+  // Round to 2 decimals so floating point noise doesn't create stray paise
+  const rounded = Math.round(num * 100) / 100;
+  const rupees = Math.floor(rounded);
+  const paise = Math.round((rounded - rupees) * 100);
+
+  if (rupees === 0 && paise === 0) return 'Zero';
+
+  const rupeeWords = rupees > 0 ? `Rupees ${numToWords(rupees)}` : 'Rupees Zero';
+  const paiseWords = paise > 0 ? ` and ${numToWords(paise)} Paise` : '';
+  return `${rupeeWords}${paiseWords} Only`;
 }
 
 module.exports = numberToWords;

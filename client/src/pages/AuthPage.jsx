@@ -1,12 +1,15 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import API from "./Api";
 import { GoogleLogin } from "@react-oauth/google";
 import { toast } from "react-toastify";
 import { assets } from "../assets/assets";
 
 export default function AuthPage() {
-  const [mode, setMode] = useState("login");
+  const [searchParams] = useSearchParams();
+  const [mode, setMode] = useState(
+    searchParams.get("mode") === "register" ? "register" : "login",
+  );
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -26,7 +29,9 @@ export default function AuthPage() {
       navigate("/account");
     } catch (err) {
       toast.error(
-        err.response?.data?.error || "Authentication failed, please try again"
+        err.response?.data?.msg ||
+          err.response?.data?.error ||
+          "Authentication failed, please try again",
       );
     }
   };
@@ -109,7 +114,7 @@ export default function AuthPage() {
         <div className="flex justify-center">
           <GoogleLogin
             onSuccess={onGoogle}
-            onError={() => alert("Google login failed")}
+            onError={() => toast.error("Google login failed")}
           />
         </div>
       </div>

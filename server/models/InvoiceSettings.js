@@ -23,7 +23,7 @@ const invoiceSettingSchema = new mongoose.Schema(
     // Table columns to be shown in invoice PDF
     visibleFields: {
       type: [String], // Example: ['qty', 'packets', 'rate', 'CGST', 'SGST', 'total']
-      default: ['qty', 'packets', 'rate', 'CGST', 'SGST', 'total'],
+      default: ['HSN', 'qty', 'packets', 'rate', 'amount', 'CGST', 'SGST', 'total'],
     },
 
     // Company Details

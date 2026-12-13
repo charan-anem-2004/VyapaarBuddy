@@ -1,2 +1,6 @@
 node_modules/
 .env
+
+# generated / user data - never commit
+invoices/
+uploads/

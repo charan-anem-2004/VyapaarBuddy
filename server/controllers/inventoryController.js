@@ -30,20 +30,36 @@ const computeDerivedValues = (input, item) => {
   };
 };
 
+// Quantities must be finite and non-negative numbers (empty = not provided)
+const isValidQuantity = (v) => {
+  if (v === undefined || v === null || v === '') return true;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0;
+};
+
 const bulkTransaction = async (req, res, isSell = true) => {
+  const operations = req.body.items;
+  const UserId = req.user.id;
+  const buyerInfo = req.body.buyerInfo || {};
+
+  // Validate the request before opening a DB session
+  if (!Array.isArray(operations) || operations.length === 0) {
+    return res.status(400).json({ error: 'Invalid request format. Expected { items: [...] }' });
+  }
+  for (const op of operations) {
+    const fields = [op.PACKS, op.LENGTHS, op.QTY];
+    if (!fields.every(isValidQuantity)) {
+      return res.status(400).json({ error: 'PACKS, LENGTHS and QTY must be valid non-negative numbers' });
+    }
+    if (!fields.some((v) => Number(v) > 0)) {
+      return res.status(400).json({ error: 'Enter a PACKS, LENGTHS or QTY value greater than 0' });
+    }
+  }
+
   const session = await mongoose.startSession();
   session.startTransaction();
 
   try {
-    const operations = req.body.items;
-    const UserId = req.user.id;
-    const buyerInfo = req.body.buyerInfo || {};
-
-    if (!Array.isArray(operations)) {
-      await session.abortTransaction();
-      return res.status(400).json({ error: 'Invalid request format. Expected { items: [...] }' });
-    }
-
     const items = await Item.find({ userId: UserId }).session(session);
 
     let totalAmount = 0;
@@ -51,7 +67,11 @@ const bulkTransaction = async (req, res, isSell = true) => {
     const soldItems = [];
 
     for (const op of operations) {
-      const item = items.find(i => i.CODE === op.CODE || i.PROFILE === op.PROFILE);
+      // Only match on values that were actually provided, and never match the TOTAL summary row
+      const item = items.find(i =>
+        i.PROFILE !== 'TOTAL' &&
+        ((op.CODE && i.CODE === op.CODE) || (op.PROFILE && i.PROFILE === op.PROFILE))
+      );
       if (!item) {
         await session.abortTransaction();
         return res.status(404).json({ error: `Item ${op.CODE || op.PROFILE} not found` });
@@ -108,7 +128,6 @@ const bulkTransaction = async (req, res, isSell = true) => {
     }).save({ session });
 
     await session.commitTransaction();
-    session.endSession();
 
     res.json({
       message: isSell ? 'Sell successful' : 'Buy successful',
@@ -118,10 +137,13 @@ const bulkTransaction = async (req, res, isSell = true) => {
     });
 
   } catch (err) {
-    await session.abortTransaction();
-    session.endSession();
+    try { await session.abortTransaction(); } catch (_) { /* already finished */ }
     console.error('Transaction failed:', err);
-    res.status(500).json({ error: `${isSell ? 'Sell' : 'Buy'} operation failed` });
+    if (!res.headersSent) {
+      res.status(500).json({ error: `${isSell ? 'Sell' : 'Buy'} operation failed` });
+    }
+  } finally {
+    session.endSession();
   }
 };
 

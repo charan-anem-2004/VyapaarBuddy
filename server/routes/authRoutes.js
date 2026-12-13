@@ -23,9 +23,13 @@ const createTokenAndSend = (user, res) => {
 
 // — Register
 router.post('/register', async (req, res) => {
-  const { name, email, password } = req.body;
+  const { name, password } = req.body;
+  const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   try {
-    if (await User.findOne({ email })) {
+    if (!name || !name.trim() || !email || typeof password !== 'string' || password.length < 6) {
+      return res.status(400).json({ msg: 'Name, a valid email and a password of at least 6 characters are required' });
+    }
+    if (await User.findOne({ email }).collation({ locale: 'en', strength: 2 })) {
       return res.status(400).json({ msg: 'Email already in use' });
     }
     const hash = await bcrypt.hash(password, 10);
@@ -38,9 +42,13 @@ router.post('/register', async (req, res) => {
 
 // — Login
 router.post('/login', async (req, res) => {
-  const { email, password } = req.body;
+  const password = req.body.password;
+  const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   try {
-    const user = await User.findOne({ email });
+    if (!email || typeof password !== 'string') {
+      return res.status(400).json({ msg: 'Invalid credentials' });
+    }
+    const user = await User.findOne({ email }).collation({ locale: 'en', strength: 2 });
     if (!user || !user.password) {
       return res.status(400).json({ msg: 'Invalid credentials' });
     }
@@ -62,11 +70,19 @@ router.post('/google-login', async (req, res) => {
       audience: process.env.GOOGLE_CLIENT_ID
     });
     const payload = ticket.getPayload();
-    const { name, email, sub: googleId } = payload;
+    const { name, sub: googleId } = payload;
+    const email = (payload.email || '').toLowerCase();
 
-    let user = await User.findOne({ email });
+    if (!email || !payload.email_verified) {
+      return res.status(400).json({ msg: 'Google account email is not verified' });
+    }
+
+    let user = await User.findOne({ email }).collation({ locale: 'en', strength: 2 });
     if (!user) {
       user = await User.create({ name, email, googleId });
+    } else if (!user.googleId) {
+      user.googleId = googleId;
+      await user.save();
     }
 
     createTokenAndSend(user, res);
@@ -79,7 +95,7 @@ router.post('/google-login', async (req, res) => {
 // — Get Current User
 router.get('/me', authMiddleware, async (req, res) => {
   try {
-    const user = await User.findById(req.userId).select('-password -googleId');
+    const user = await User.findById(req.user._id).select('-password -googleId');
     res.json(user);
   } catch {
     res.status(500).json({ msg: 'Server error' });
